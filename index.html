@@ -4,13 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Evidence PHM a km — Autodoprava</title>
-    <meta name="theme-color" content="#0b0f19">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="Evidence PHM">
-  <link rel="manifest" href="./manifest.json">
-  <link rel="icon" type="image/png" href="./favicon.png">
-  <link rel="apple-touch-icon" href="./apple-touch-icon.png">
+  <meta name="theme-color" content="#0b0f19">
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -2812,7 +2806,10 @@
           (app.activeExpenses || []).forEach((ex) => {
             app.expenses.unshift({ ...ex, tripId, tripDate: tStart.slice(0, 10), spz, route });
           });
-          const hrs = Math.max(0.5, +((new Date(tEnd) - new Date(tStart)) / 3600000).toFixed(1));
+          const startMs = new Date(tStart).getTime();
+          const endMs = new Date(tEnd).getTime();
+          const diffHrs = (Number.isFinite(startMs) && Number.isFinite(endMs)) ? (endMs - startMs) / 3600000 : 0.5;
+          const hrs = Math.max(0.5, +diffHrs.toFixed(1));
           app.shifts.push({ id: 'sh_' + Date.now(), date: tEnd.slice(0, 10), hours: hrs, customPay: null, note: `Jízda: ${route} (${spz})`, autoStart: false, linkedTripId: tripId });
         }
 
@@ -2904,7 +2901,7 @@
         document.getElementById('cal-grid').innerHTML = html;
         document.querySelectorAll('.cal-day-btn').forEach((btn) => btn.addEventListener('click', () => openShiftModal(btn.dataset.shiftId || null, btn.dataset.calDate)));
         const ym = `${y}-${String(m + 1).padStart(2, '0')}`;
-        const mShifts = app.shifts.filter((s) => s.date.startsWith(ym));
+        const mShifts = app.shifts.filter((s) => (s.date || '').startsWith(ym));
         const totalHrs = mShifts.reduce((a, b) => a + (Number(b.hours) || 0), 0);
         const cur = app.settings.currency || 'Kč';
         let paySum = 0;
@@ -2973,17 +2970,7 @@
         if (!w) { showNotice('Povolte vyskakovací okna pro tisk / PDF.', 'error'); return; }
         const ths = headers.map((h) => `<th style="border:1px solid #cbd5e1;padding:8px;background:#1e293b;color:#fff;font-size:12px;">${escapeHtml(h)}</th>`).join('');
         const trs = rows.map((r) => `<tr>${r.map((c) => `<td style="border:1px solid #cbd5e1;padding:6px 8px;font-size:11px;text-align:center;">${escapeHtml(c)}</td>`).join('')}</tr>`).join('');
-        w.document.write(`<!DOCTYPE html><html lang="cs"><head><meta charset="UTF-8"><title>${escapeHtml(title)}</title><style>body{font-family:Arial,sans-serif;padding:20px;color:#0f172a}table{width:100%;border-collapse:collapse;margin-top:12px}h1{font-size:18px;margin:0 0 6px}p{font-size:12px;color:#475569;margin:0}</style></head><body><h1>${escapeHtml(title)}</h1><p>Vygenerováno: ${escapeHtml(new Date().toLocaleString('cs-CZ'))}</p><table><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table>
-  <script>
-    if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js').catch((err) => {
-          console.warn('Registrace SW selhala:', err);
-        });
-      });
-    }
-  </script>
-</body></html>`);
+        w.document.write(`<!DOCTYPE html><html lang="cs"><head><meta charset="UTF-8"><title>${escapeHtml(title)}</title><style>body{font-family:Arial,sans-serif;padding:20px;color:#0f172a}table{width:100%;border-collapse:collapse;margin-top:12px}h1{font-size:18px;margin:0 0 6px}p{font-size:12px;color:#475569;margin:0}</style></head><body><h1>${escapeHtml(title)}</h1><p>Vygenerováno: ${escapeHtml(new Date().toLocaleString('cs-CZ'))}</p><table><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table></body></html>`);
         w.document.close();
         w.focus();
         setTimeout(() => w.print(), 300);
@@ -3434,7 +3421,8 @@
 
         const fmtBreakdown = (arr) => {
           if (!Array.isArray(arr) || arr.length <= 1) return '';
-          return `*(${arr.map((n) => String(Number(n)).replace(',', '.')).join('|')})*`;
+          const nums = arr.map(parseCzechNum).filter((n) => Number.isFinite(n));
+          return nums.length > 1 ? `*(${nums.join('|')})*` : '';
         };
 
         if (detail === 'brief') {
@@ -3542,8 +3530,8 @@
       document.getElementById('stat-period-custom').addEventListener('click', () => { statsPeriod = 'custom'; renderStatistics(); });
 
       function getFilteredForStats() {
-        const trips = app.savedTrips.filter((t) => statsPeriod === 'month' ? t.date.startsWith(statsMonth) : statsPeriod === 'year' ? t.date.startsWith(statsYear + '-') : ((!statsFrom || t.date >= statsFrom) && (!statsTo || t.date <= statsTo)));
-        const shifts = app.shifts.filter((s) => statsPeriod === 'month' ? s.date.startsWith(statsMonth) : statsPeriod === 'year' ? s.date.startsWith(statsYear + '-') : ((!statsFrom || s.date >= statsFrom) && (!statsTo || s.date <= statsTo)));
+        const trips = app.savedTrips.filter((t) => { const d = t.date || ''; return statsPeriod === 'month' ? d.startsWith(statsMonth) : statsPeriod === 'year' ? d.startsWith(statsYear + '-') : ((!statsFrom || d >= statsFrom) && (!statsTo || d <= statsTo)); });
+        const shifts = app.shifts.filter((s) => { const d = s.date || ''; return statsPeriod === 'month' ? d.startsWith(statsMonth) : statsPeriod === 'year' ? d.startsWith(statsYear + '-') : ((!statsFrom || d >= statsFrom) && (!statsTo || d <= statsTo)); });
         return { trips, shifts };
       }
 
@@ -3733,7 +3721,19 @@
           const text = await file.text();
           const parsed = JSON.parse(text);
           if (!parsed || !parsed.auth) throw new Error('Neplatný formát zálohy.');
-          app = { ...structuredClone(defaultApp), ...parsed };
+          app = {
+            ...structuredClone(defaultApp),
+            ...parsed,
+            auth: { ...structuredClone(defaultApp.auth), ...(parsed.auth || {}) },
+            settings: { ...structuredClone(defaultApp.settings), ...(parsed.settings || {}) },
+            backupConfig: { ...structuredClone(defaultApp.backupConfig), ...(parsed.backupConfig || {}) },
+            activeRide: {
+              ...structuredClone(defaultApp.activeRide),
+              ...(parsed.activeRide || {}),
+              loading: { ...structuredClone(defaultApp.activeRide.loading), ...((parsed.activeRide && parsed.activeRide.loading) || {}) },
+              unloading: { ...structuredClone(defaultApp.activeRide.unloading), ...((parsed.activeRide && parsed.activeRide.unloading) || {}) }
+            }
+          };
           saveApp();
           initMainApp();
           showNotice('Záloha byla úspěšně obnovena!', 'success');
