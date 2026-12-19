@@ -1,4 +1,4 @@
-const CACHE_NAME = 'denik-ridice-v2';
+const CACHE_NAME = 'denik-ridice-v3';
 const ASSETS = [
   './',
   './index.html',
